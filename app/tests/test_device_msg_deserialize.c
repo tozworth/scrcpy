@@ -61,6 +61,15 @@ static void test_deserialize_ack_set_clipboard(void) {
     assert(msg.ack_clipboard.sequence == UINT64_C(0x0102030405060708));
 }
 
+static void test_deserialize_transport_pong(void) {
+    const uint8_t input[] = {202, 1, 2, 3, 4, 5, 6, 7, 8};
+    struct sc_device_msg msg;
+    assert(sc_device_msg_deserialize(input, sizeof(input) - 1, &msg) == 0);
+    assert(sc_device_msg_deserialize(input, sizeof(input), &msg) == sizeof(input));
+    assert(msg.type == DEVICE_MSG_TYPE_TRANSPORT_PONG);
+    assert(msg.pong_timestamp == UINT64_C(0x0102030405060708));
+}
+
 static void test_deserialize_uhid_output(void) {
     const uint8_t input[] = {
         DEVICE_MSG_TYPE_UHID_OUTPUT,
@@ -90,6 +99,7 @@ int main(int argc, char *argv[]) {
     test_deserialize_clipboard();
     test_deserialize_clipboard_big();
     test_deserialize_ack_set_clipboard();
+    test_deserialize_transport_pong();
     test_deserialize_uhid_output();
     return 0;
 }

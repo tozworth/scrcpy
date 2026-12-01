@@ -7,6 +7,9 @@
 #include <libavutil/error.h>
 
 #include "util/log.h"
+#ifdef _WIN32
+# include "sys/win/stream_overlay.h"
+#endif
 
 /** Downcast packet_sink to decoder */
 #define DOWNCAST(SINK) container_of(SINK, struct sc_decoder, packet_sink)
@@ -195,6 +198,12 @@ sc_decoder_process_packet(struct sc_decoder *decoder, const AVPacket *packet) {
     // Do not decode more packets before the frame sinks are ready
     sc_frame_source_sinks_apply_backpressure(&decoder->frame_source);
 
+#ifdef _WIN32
+    struct sc_video_timing *timing = sc_stream_video_timing(packet->opaque_ref);
+    if (timing) {
+        timing->decode_start = sc_tick_now();
+    }
+#endif
     int ret = avcodec_send_packet(decoder->ctx, packet);
 
     if (ret < 0 && ret != AVERROR(EAGAIN)) {
@@ -260,6 +269,18 @@ sc_decoder_process_packet(struct sc_decoder *decoder, const AVPacket *packet) {
             decoder->frame_size = frame_size;
         }
 
+#ifdef _WIN32
+        if (sc_stream_overlay_enabled(decoder->performance)) {
+            sc_tick now = sc_tick_now();
+            struct sc_video_timing *frame_timing =
+                sc_stream_video_timing(decoder->frame->opaque_ref);
+            if (frame_timing && !frame_timing->decoded) {
+                // Set once before publishing the first frame backed by this packet.
+                frame_timing->decoded = now;
+            }
+            sc_stream_overlay_decoded(decoder->performance, frame_timing, now);
+        }
+#endif
         enum sc_sink_result result =
             sc_frame_source_sinks_push(&decoder->frame_source, decoder->frame);
         av_frame_unref(decoder->frame);
@@ -494,6 +515,9 @@ sc_decoder_init(struct sc_decoder *decoder, const char *name,
 
     decoder->hwdec = hwdec;
     decoder->copy_opaque = copy_opaque;
+#ifdef _WIN32
+    decoder->performance = NULL;
+#endif
 
     sc_vecdeque_init(&decoder->queue);
     decoder->stopped = false;

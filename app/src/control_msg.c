@@ -201,6 +201,9 @@ sc_control_msg_serialize(const struct sc_control_msg *msg, uint8_t *buf) {
             buf[1] = !msg->set_video_paused.paused ? 0
                    : msg->set_video_paused.freeze_app ? 2 : 1;
             return 2;
+        case SC_CONTROL_MSG_TYPE_TRANSPORT_PING:
+            sc_write64be(&buf[1], msg->ping_timestamp);
+            return 9;
         case SC_CONTROL_MSG_TYPE_REQUEST_VIDEO_KEYFRAME:
             buf[1] = msg->restart_video_for_keyframe;
             return 2;
@@ -352,6 +355,8 @@ sc_control_msg_log(const struct sc_control_msg *msg) {
         case SC_CONTROL_MSG_TYPE_RESET_VIDEO:
             LOG_CMSG("reset video");
             break;
+        case SC_CONTROL_MSG_TYPE_TRANSPORT_PING:
+            break; // Periodic diagnostics do not need a verbose log entry.
         case SC_CONTROL_MSG_TYPE_REQUEST_VIDEO_KEYFRAME:
             LOG_CMSG("request video keyframe%s",
                      msg->restart_video_for_keyframe ? " (restart encoder)" : "");

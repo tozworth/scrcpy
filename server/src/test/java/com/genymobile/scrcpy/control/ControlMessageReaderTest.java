@@ -16,6 +16,14 @@ import java.util.Arrays;
 public class ControlMessageReaderTest {
 
     @Test
+    public void testParseTransportPing() throws IOException {
+        byte[] packet = {(byte) 202, 1, 2, 3, 4, 5, 6, 7, 8};
+        ControlMessage msg = new ControlMessageReader(new ByteArrayInputStream(packet)).read();
+        Assert.assertEquals(ControlMessage.TYPE_TRANSPORT_PING, msg.getType());
+        Assert.assertEquals(0x0102030405060708L, msg.getSequence());
+    }
+
+    @Test
     public void testParseKeycodeEvent() throws IOException {
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         DataOutputStream dos = new DataOutputStream(bos);

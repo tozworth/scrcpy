@@ -288,7 +288,7 @@ sc_screen_update_content_rect(struct sc_screen *screen) {
 //
 // Set the update_content_rect flag if the window or content size may have
 // changed, so that the content rectangle is recomputed
-static void
+static bool
 sc_screen_render(struct sc_screen *screen, bool update_content_rect) {
     assert(screen->window_shown);
 
@@ -304,6 +304,7 @@ sc_screen_render(struct sc_screen *screen, bool update_content_rect) {
     SDL_Texture *texture = screen->is_icon_active
                          ? screen->icon_tex
                          : sc_texture_get(&screen->tex);
+    bool ok = false;
     if (!texture) {
         goto end;
     }
@@ -343,7 +344,6 @@ sc_screen_render(struct sc_screen *screen, bool update_content_rect) {
         srcrect = &frame_rect;
     }
 
-    bool ok = false;
     if (orientation == SC_ORIENTATION_0) {
         // always align to a physical pixel
         geometry.x = (int32_t) geometry.x;
@@ -380,10 +380,64 @@ sc_screen_render(struct sc_screen *screen, bool update_content_rect) {
     }
 
 end:
-    sc_sdl_render_present(renderer);
+#ifdef _WIN32
+    if (!screen->disconnected && sc_stream_overlay_enabled(&screen->performance)) {
+        sc_stream_overlay_draw(&screen->performance, screen->window, renderer);
+    }
+#endif
+    return sc_sdl_render_present(renderer) && ok;
 }
 
 #ifdef _WIN32
+bool
+sc_screen_set_performance_overlay(struct sc_screen *screen, bool enabled) {
+    if (!screen->performance.mutex || !screen->window_shown || screen->disconnected) {
+        return false;
+    }
+    if (!sc_push_event(SC_EVENT_APPCPY_PERFORMANCE)) {
+        return false;
+    }
+    sc_stream_overlay_set_enabled(&screen->performance, enabled);
+    return true;
+}
+
+int
+sc_screen_step_performance(struct sc_screen *screen) {
+    struct sc_stream_overlay *overlay = &screen->performance;
+    bool enabled = sc_stream_overlay_enabled(overlay);
+    if (!enabled && !overlay->dirty) {
+        return -1;
+    }
+    sc_tick now = sc_tick_now();
+    sc_tick deadline = overlay->interval_start + SC_TICK_FROM_SEC(1);
+    if (enabled && screen->controller && (overlay->dirty || now >= deadline)) {
+        uint64_t sent;
+        sc_tick received;
+        if (sc_receiver_take_transport_pong(&screen->controller->receiver, &sent, &received)
+                && sent >= (uint64_t) overlay->enabled_since && sent <= (uint64_t) received) {
+            overlay->pong_received = received;
+            overlay->rtt = received - (sc_tick) sent;
+        }
+        struct sc_control_msg ping = {
+            .type = SC_CONTROL_MSG_TYPE_TRANSPORT_PING,
+            .ping_timestamp = now,
+        };
+        sc_controller_push_msg(screen->controller, &ping);
+    }
+    bool paused = screen->video_pause_mode != 0 || screen->paused;
+    if (sc_stream_overlay_refresh(overlay, now, screen->frame_size.width,
+                                  screen->frame_size.height, paused)
+            && !(SDL_GetWindowFlags(screen->window) & SDL_WINDOW_MINIMIZED)
+            && (screen->paused || !SDL_HasEvent(SC_EVENT_NEW_FRAME))) {
+        sc_screen_render(screen, false);
+    }
+    if (!enabled) {
+        return -1;
+    }
+    sc_tick remaining = overlay->interval_start + SC_TICK_FROM_SEC(1) - now;
+    return (int) SC_TICK_TO_MS(remaining + SC_TICK_FROM_MS(1) - 1);
+}
+
 static SDL_Surface *
 sc_screen_capture_frame(struct sc_screen *screen, SDL_Texture *texture) {
     SDL_Renderer *renderer = screen->renderer;
@@ -544,6 +598,13 @@ sc_screen_frame_sink_open(struct sc_frame_sink *sink,
 
     struct sc_screen *screen = DOWNCAST(sink);
 
+#ifdef _WIN32
+    if (screen->performance.mutex) {
+        SDL_LockMutex(screen->performance.mutex);
+        screen->performance.codec = ctx->codec_id;
+        SDL_UnlockMutex(screen->performance.mutex);
+    }
+#endif
     if (ctx->width <= 0 || ctx->width > 0xFFFF
             || ctx->height <= 0 || ctx->height > 0xFFFF) {
         LOGE("Invalid video size: %dx%d", ctx->width, ctx->height);
@@ -599,6 +660,16 @@ sc_screen_frame_sink_push(struct sc_frame_sink *sink, const AVFrame *frame) {
 
     sc_mutex_lock(&screen->mutex);
     bool previous_skipped = sc_frame_buffer_has_frame(&screen->fb);
+#ifdef _WIN32
+    sc_tick skipped_at = 0;
+    if (previous_skipped && sc_stream_overlay_enabled(&screen->performance)) {
+        const struct sc_video_timing *previous =
+            sc_stream_video_timing(screen->fb.pending_frame->opaque_ref);
+        if (previous) {
+            skipped_at = previous->decoded;
+        }
+    }
+#endif
     bool ok = sc_frame_buffer_push(&screen->fb, frame);
     screen->prevent_auto_resize = screen->current_session.video.client_resized;
     sc_mutex_unlock(&screen->mutex);
@@ -607,6 +678,11 @@ sc_screen_frame_sink_push(struct sc_frame_sink *sink, const AVFrame *frame) {
     }
 
     if (previous_skipped) {
+#ifdef _WIN32
+        if (skipped_at) {
+            sc_stream_overlay_drop(&screen->performance, skipped_at);
+        }
+#endif
         sc_fps_counter_add_skipped_frame(&screen->fps_counter);
         // The SC_EVENT_NEW_FRAME triggered for the previous frame will consume
         // this new frame instead
@@ -870,8 +946,12 @@ sc_screen_init(struct sc_screen *screen,
 #endif
 
 #ifdef _WIN32
+    SDL_zero(screen->performance);
     screen->session_caption = params->video && !params->window_borderless
                             ? sc_session_caption_create(screen) : NULL;
+    if (screen->session_caption) {
+        screen->performance.mutex = SDL_CreateMutex();
+    }
 #endif
 
     if (!screen->video) {
@@ -1018,6 +1098,7 @@ sc_screen_destroy(struct sc_screen *screen) {
 #endif
 #ifdef _WIN32
     sc_session_caption_destroy(screen->session_caption);
+    SDL_DestroyMutex(screen->performance.mutex);
 #endif
     if (screen->disconnect_started) {
         sc_disconnect_destroy(&screen->disconnect);
@@ -1178,12 +1259,21 @@ sc_screen_apply_frame(struct sc_screen *screen, bool can_resize) {
         sc_screen_update_content_rect(screen);
     }
 
+#ifdef _WIN32
+    sc_tick render_start = sc_stream_overlay_enabled(&screen->performance) ? sc_tick_now() : 0;
+#endif
     bool ok = sc_texture_update(&screen->tex, frame);
     if (!ok) {
         return false;
     }
 
-    sc_screen_render(screen, false);
+    ok = sc_screen_render(screen, false);
+#ifdef _WIN32
+    if (render_start && ok && !screen->is_icon_active) {
+        const struct sc_video_timing *timing = sc_stream_video_timing(frame->opaque_ref);
+        sc_stream_overlay_presented(&screen->performance, timing, render_start, sc_tick_now());
+    }
+#endif
     return true;
 }
 

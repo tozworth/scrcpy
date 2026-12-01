@@ -14,6 +14,9 @@ struct sc_demuxer {
 
     const char *name; // must be statically allocated (e.g. a string literal)
     bool set_recv_date;
+#ifdef _WIN32
+    struct sc_stream_overlay *performance;
+#endif
 
     sc_socket socket;
     sc_thread thread;

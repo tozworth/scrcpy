@@ -16,6 +16,10 @@ struct sc_receiver {
     sc_socket control_socket;
     sc_thread thread;
     sc_mutex mutex;
+#ifdef _WIN32
+    uint64_t pong_sent;
+    sc_tick pong_received;
+#endif
 
     struct sc_acksync *acksync;
     struct sc_uhid_devices *uhid_devices;
@@ -42,5 +46,11 @@ sc_receiver_start(struct sc_receiver *receiver);
 
 void
 sc_receiver_join(struct sc_receiver *receiver);
+
+#ifdef _WIN32
+bool
+sc_receiver_take_transport_pong(struct sc_receiver *receiver, uint64_t *sent,
+                                sc_tick *received);
+#endif
 
 #endif

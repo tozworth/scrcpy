@@ -5,6 +5,7 @@ public final class DeviceMessage {
     public static final int TYPE_CLIPBOARD = 0;
     public static final int TYPE_ACK_CLIPBOARD = 1;
     public static final int TYPE_UHID_OUTPUT = 2;
+    public static final int TYPE_TRANSPORT_PONG = 202;
 
     private int type;
     private String text;
@@ -26,6 +27,13 @@ public final class DeviceMessage {
         DeviceMessage event = new DeviceMessage();
         event.type = TYPE_ACK_CLIPBOARD;
         event.sequence = sequence;
+        return event;
+    }
+
+    public static DeviceMessage createTransportPong(long timestamp) {
+        DeviceMessage event = new DeviceMessage();
+        event.type = TYPE_TRANSPORT_PONG;
+        event.sequence = timestamp;
         return event;
     }
 

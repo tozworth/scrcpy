@@ -29,6 +29,9 @@ sc_receiver_init(struct sc_receiver *receiver, sc_socket control_socket,
     receiver->control_socket = control_socket;
     receiver->acksync = NULL;
     receiver->uhid_devices = NULL;
+#ifdef _WIN32
+    receiver->pong_received = 0;
+#endif
 
     assert(cbs && cbs->on_ended);
     receiver->cbs = cbs;
@@ -41,6 +44,22 @@ void
 sc_receiver_destroy(struct sc_receiver *receiver) {
     sc_mutex_destroy(&receiver->mutex);
 }
+
+#ifdef _WIN32
+bool
+sc_receiver_take_transport_pong(struct sc_receiver *receiver, uint64_t *sent,
+                                sc_tick *received) {
+    sc_mutex_lock(&receiver->mutex);
+    bool available = receiver->pong_received != 0;
+    if (available) {
+        *sent = receiver->pong_sent;
+        *received = receiver->pong_received;
+        receiver->pong_received = 0;
+    }
+    sc_mutex_unlock(&receiver->mutex);
+    return available;
+}
+#endif
 
 static void
 task_set_clipboard(void *userdata) {
@@ -110,6 +129,14 @@ process_msg(struct sc_receiver *receiver, struct sc_device_msg *msg) {
 
             sc_acksync_ack(receiver->acksync, msg->ack_clipboard.sequence);
             // No allocation to free in the msg
+            break;
+        case DEVICE_MSG_TYPE_TRANSPORT_PONG:
+#ifdef _WIN32
+            sc_mutex_lock(&receiver->mutex);
+            receiver->pong_sent = msg->pong_timestamp;
+            receiver->pong_received = sc_tick_now();
+            sc_mutex_unlock(&receiver->mutex);
+#endif
             break;
         case DEVICE_MSG_TYPE_UHID_OUTPUT:
             if (sc_get_log_level() <= SC_LOG_LEVEL_VERBOSE) {

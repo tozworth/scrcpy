@@ -133,6 +133,12 @@ event_loop(struct scrcpy *s, bool has_screen) {
     for (;;) {
         int timeout = has_screen ? sc_input_manager_step_keymap(&s->screen.im)
                                  : -1;
+#ifdef _WIN32
+        int refresh_timeout = has_screen ? sc_screen_step_performance(&s->screen) : -1;
+        if (refresh_timeout >= 0 && (timeout < 0 || refresh_timeout < timeout)) {
+            timeout = refresh_timeout;
+        }
+#endif
         if (timeout >= 0) {
             SDL_ClearError();
             if (!SDL_WaitEventTimeout(&event, timeout)) {
@@ -173,6 +179,8 @@ event_loop(struct scrcpy *s, bool has_screen) {
             case SC_EVENT_APPCPY_SCREENSHOT:
                 sc_live_recording_screenshot(event.user.data1, &s->screen);
                 break;
+            case SC_EVENT_APPCPY_PERFORMANCE:
+                break; // Wake the loop to refresh the overlay.
 #endif
             case SDL_EVENT_QUIT:
                 LOGD("User requested to quit");
@@ -999,11 +1007,20 @@ aoa_complete:
         // If a video buffer is present, then the recv date must be forwarded
         // from the AVPacket to the AVFrame
         bool copy_opaque = has_video_buffer;
+#ifdef _WIN32
+        struct sc_stream_overlay *performance =
+            screen && screen->performance.mutex ? &screen->performance : NULL;
+        copy_opaque |= performance != NULL;
+#endif
         if (!sc_decoder_init(&s->video_decoder, "video", &s->hwdec, copy_opaque,
                              &decoder_cbs, NULL)) {
             goto end;
         }
         video_decoder_initialized = true;
+#ifdef _WIN32
+        s->video_demuxer.performance = performance;
+        s->video_decoder.performance = performance;
+#endif
 
         sc_packet_source_add_sink(&s->video_demuxer.packet_source,
                                   &s->video_decoder.packet_sink);

@@ -11,6 +11,14 @@ import java.nio.charset.StandardCharsets;
 public class DeviceMessageWriterTest {
 
     @Test
+    public void testSerializeTransportPong() throws IOException {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        new DeviceMessageWriter(buffer).write(DeviceMessage.createTransportPong(0x0102030405060708L));
+        byte[] expected = {(byte) 202, 1, 2, 3, 4, 5, 6, 7, 8};
+        Assert.assertArrayEquals(expected, buffer.toByteArray());
+    }
+
+    @Test
     public void testSerializeClipboard() throws IOException {
         String text = "aéûoç";
         byte[] data = text.getBytes(StandardCharsets.UTF_8);

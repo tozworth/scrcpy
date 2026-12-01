@@ -34,6 +34,7 @@ public final class ControlMessage {
     // appcpy: pause or resume video capture and encoding
     public static final int TYPE_SET_VIDEO_PAUSED = 200;
     public static final int TYPE_REQUEST_VIDEO_KEYFRAME = 201;
+    public static final int TYPE_TRANSPORT_PING = 202;
 
     public static final long SEQUENCE_INVALID = 0;
 
@@ -142,6 +143,13 @@ public final class ControlMessage {
     public static final int VIDEO_RESUME = 0;
     public static final int VIDEO_PAUSE = 1;
     public static final int VIDEO_PAUSE_AND_FREEZE = 2;
+
+    public static ControlMessage createTransportPing(long timestamp) {
+        ControlMessage msg = new ControlMessage();
+        msg.type = TYPE_TRANSPORT_PING;
+        msg.sequence = timestamp;
+        return msg;
+    }
 
     public static ControlMessage createSetVideoPaused(int mode) {
         ControlMessage msg = new ControlMessage();

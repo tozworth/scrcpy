@@ -33,6 +33,9 @@ struct sc_decoder {
 
     const char *name; // must be statically allocated (e.g. a string literal)
     bool copy_opaque;
+#ifdef _WIN32
+    struct sc_stream_overlay *performance;
+#endif
 
     struct sc_hwdec *hwdec; // optional, only for video
 

@@ -348,6 +348,9 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
             case ControlMessage.TYPE_SET_VIDEO_PAUSED:
                 setVideoPaused(msg.getAction());
                 return true;
+            case ControlMessage.TYPE_TRANSPORT_PING:
+                sender.send(DeviceMessage.createTransportPong(msg.getSequence()));
+                return true;
             default:
                 // fall through
         }

@@ -8,6 +8,9 @@
 #include "packet_merger.h"
 #include "util/binary.h"
 #include "util/log.h"
+#ifdef _WIN32
+# include "sys/win/stream_overlay.h"
+#endif
 
 #define SC_PACKET_HEADER_SIZE 12
 
@@ -154,11 +157,19 @@ sc_demuxer_recv_packet(struct sc_demuxer *demuxer, const uint8_t *header,
         return false;
     }
 
-    if (demuxer->set_recv_date) {
+    size_t timing_size = demuxer->set_recv_date ? sizeof(sc_tick) : 0;
+#ifdef _WIN32
+    bool measure = !(pts_flags & SC_PACKET_FLAG_CONFIG)
+                && sc_stream_overlay_enabled(demuxer->performance);
+    if (measure) {
+        timing_size = sizeof(struct sc_video_timing);
+    }
+#endif
+    if (timing_size) {
         sc_tick recv_date = sc_tick_now();
 
         // Store the recv date as an opaque ref
-        packet->opaque_ref = av_buffer_alloc(sizeof(sc_tick));
+        packet->opaque_ref = av_buffer_allocz(timing_size);
         if (!packet->opaque_ref) {
             av_packet_unref(packet);
             LOG_OOM();
@@ -166,6 +177,12 @@ sc_demuxer_recv_packet(struct sc_demuxer *demuxer, const uint8_t *header,
         }
 
         *(sc_tick *) packet->opaque_ref->data = recv_date;
+#ifdef _WIN32
+        if (measure) {
+            sc_stream_overlay_received(demuxer->performance, recv_date,
+                                       pts_flags & SC_PACKET_PTS_MASK, len);
+        }
+#endif
     }
 
     if (pts_flags & SC_PACKET_FLAG_CONFIG) {
@@ -359,6 +376,9 @@ sc_demuxer_init(struct sc_demuxer *demuxer, const char *name, sc_socket socket,
     sc_packet_source_init(&demuxer->packet_source);
 
     demuxer->set_recv_date = set_recv_date;
+#ifdef _WIN32
+    demuxer->performance = NULL;
+#endif
 
     assert(cbs && cbs->on_ended);
 

@@ -24,6 +24,9 @@
 #include "trait/frame_sink.h"
 #include "trait/mouse_processor.h"
 #include "util/thread.h"
+#ifdef _WIN32
+# include "sys/win/stream_overlay.h"
+#endif
 
 #ifdef __APPLE__
 # define SC_DISPLAY_FORCE_OPENGL_CORE_PROFILE
@@ -81,6 +84,7 @@ struct sc_screen {
     SDL_Window *window;
 #ifdef _WIN32
     struct sc_session_caption *session_caption;
+    struct sc_stream_overlay performance;
 #endif
     SDL_Renderer *renderer;
 #ifdef SC_DISPLAY_FORCE_OPENGL_CORE_PROFILE
@@ -130,6 +134,12 @@ bool
 sc_screen_set_manual_video_pause(struct sc_screen *screen, bool paused);
 
 #ifdef _WIN32
+bool
+sc_screen_set_performance_overlay(struct sc_screen *screen, bool enabled);
+
+int
+sc_screen_step_performance(struct sc_screen *screen);
+
 bool
 sc_screen_save_screenshot(struct sc_screen *screen, const char *filename);
 #endif

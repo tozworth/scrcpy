@@ -227,7 +227,7 @@ sc_video_regulator_frame_sink_push(struct sc_frame_sink *sink,
     }
 
     assert(frame->opaque_ref);
-    assert(frame->opaque_ref->size == sizeof(sc_tick));
+    assert(frame->opaque_ref->size >= sizeof(sc_tick));
     // Retrieve the recv date set on the AVPacket by the demuxer
     sc_tick recv_date = *(const sc_tick *) frame->opaque_ref->data;
 

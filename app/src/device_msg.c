@@ -46,6 +46,12 @@ sc_device_msg_deserialize(const uint8_t *buf, size_t len,
             msg->ack_clipboard.sequence = sequence;
             return 9;
         }
+        case DEVICE_MSG_TYPE_TRANSPORT_PONG:
+            if (len < 9) {
+                return 0;
+            }
+            msg->pong_timestamp = sc_read64be(&buf[1]);
+            return 9;
         case DEVICE_MSG_TYPE_UHID_OUTPUT: {
             if (len < 5) {
                 // at least id + size

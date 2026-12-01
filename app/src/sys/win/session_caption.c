@@ -29,6 +29,7 @@ struct sc_session_caption {
     UINT dismiss_message;
     UINT pause_message;
     UINT pin_message;
+    UINT performance_message;
     int width;
     int height;
     int icon_size;
@@ -249,7 +250,9 @@ button_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
             LPARAM state = (caption->screen->controller ? 1 : 0)
                          | (caption->screen->video_paused_manually ? 2 : 0)
                          | ((SDL_GetWindowFlags(caption->screen->window)
-                             & SDL_WINDOW_ALWAYS_ON_TOP) ? 4 : 0);
+                             & SDL_WINDOW_ALWAYS_ON_TOP) ? 4 : 0)
+                         | (sc_stream_overlay_enabled(&caption->screen->performance) ? 8 : 0)
+                         | ((caption->performance_message && caption->screen->performance.mutex) ? 16 : 0);
             PostMessageW(caption->host, caption->open_message, (WPARAM) hwnd,
                          state);
             return 0;
@@ -270,6 +273,9 @@ owner_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam,
         // SDL reapplies its own topmost flag when resizing or leaving fullscreen.
         return !caption->screen->disconnected
             && SDL_SetWindowAlwaysOnTop(caption->screen->window, wparam != 0);
+    }
+    if (message == caption->performance_message && (HWND) lparam == caption->host) {
+        return sc_screen_set_performance_overlay(caption->screen, wparam != 0);
     }
     switch (message) {
         case WM_LBUTTONDOWN:
@@ -357,6 +363,7 @@ sc_session_caption_create(struct sc_screen *screen) {
     caption->dismiss_message = RegisterWindowMessageW(L"appcpy.DismissSessionDeck");
     caption->pause_message = RegisterWindowMessageW(L"appcpy.SetSessionPaused");
     caption->pin_message = RegisterWindowMessageW(L"appcpy.SetSessionPinned");
+    caption->performance_message = RegisterWindowMessageW(L"appcpy.SetPerformanceOverlay");
     caption->button = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
                                      button_class, L"appcpy controls", WS_POPUP,
                                      0, 0, 0, 0, owner, NULL, instance, caption);

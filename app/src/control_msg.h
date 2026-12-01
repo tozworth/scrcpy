@@ -54,6 +54,7 @@ enum sc_control_msg_type {
     // appcpy: pause or resume video capture and encoding on the device
     SC_CONTROL_MSG_TYPE_SET_VIDEO_PAUSED = 200,
     SC_CONTROL_MSG_TYPE_REQUEST_VIDEO_KEYFRAME = 201,
+    SC_CONTROL_MSG_TYPE_TRANSPORT_PING = 202,
 };
 
 enum sc_copy_key {
@@ -137,6 +138,7 @@ struct sc_control_msg {
             bool freeze_app; // also stop composing, which blocks the app's rendering
         } set_video_paused; // appcpy
         bool restart_video_for_keyframe;
+        uint64_t ping_timestamp;
     };
 };
 

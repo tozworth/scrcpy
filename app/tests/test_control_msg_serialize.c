@@ -561,6 +561,17 @@ static void test_serialize_request_video_keyframe(void) {
     assert(buf[0] == 201 && buf[1] == 1);
 }
 
+static void test_serialize_transport_ping(void) {
+    const struct sc_control_msg msg = {
+        .type = SC_CONTROL_MSG_TYPE_TRANSPORT_PING,
+        .ping_timestamp = UINT64_C(0x0102030405060708),
+    };
+    const uint8_t expected[] = {202, 1, 2, 3, 4, 5, 6, 7, 8};
+    uint8_t buf[SC_CONTROL_MSG_MAX_SIZE];
+    assert(sc_control_msg_serialize(&msg, buf) == sizeof(expected));
+    assert(!memcmp(buf, expected, sizeof(expected)));
+}
+
 static void test_serialize_scan_file(void) {
     struct sc_control_msg msg = {
         .type = SC_CONTROL_MSG_TYPE_SCAN_FILE,
@@ -612,6 +623,7 @@ int main(int argc, char *argv[]) {
     test_serialize_resize_display();
     test_serialize_set_video_paused();
     test_serialize_request_video_keyframe();
+    test_serialize_transport_ping();
     test_serialize_scan_file();
     return 0;
 }

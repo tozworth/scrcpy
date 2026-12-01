@@ -69,6 +69,8 @@ public class ControlMessageReader {
                 return parseSetVideoPaused();
             case ControlMessage.TYPE_REQUEST_VIDEO_KEYFRAME:
                 return ControlMessage.createRequestVideoKeyFrame(dis.readBoolean());
+            case ControlMessage.TYPE_TRANSPORT_PING:
+                return ControlMessage.createTransportPing(dis.readLong());
             default:
                 throw new ControlProtocolException("Unknown event type: " + type);
         }
